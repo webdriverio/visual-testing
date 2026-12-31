@@ -114,7 +114,8 @@ Mock the browser in unit tests; do not start a browser.
   to `refs/pull/<number>/head` — only after a maintainer reviewed and trusts
   the exact commit: the run gives the cloud credentials to that code. Never
   start it for a fork without that review.
-- [`release`](.github/workflows/release.yml): manual, see
+- [`release`](.github/workflows/release.yml): every push to `main`. It opens
+  the version PR, and publishes after its merge and a `release` approval. See
   [visual-testing-release](.agents/skills/visual-testing-release/SKILL.md).
 
 ## Baselines

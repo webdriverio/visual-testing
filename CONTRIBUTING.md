@@ -281,12 +281,11 @@ The versions below are the versions of `@wdio/visual-service`.
 
 ## Releasing
 
-To release a version of any of the packages listed above, do the following:
+On `main`, the [release pipeline](https://github.com/webdriverio/visual-testing/actions/workflows/release.yml) runs on every push:
 
--   trigger the [release pipeline](https://github.com/webdriverio/visual-testing/actions/workflows/release.yml) on the branch to release (`main`, `v10` or `v9`)
--   a release PR is generated, have this be reviewed and approved by another WebdriverIO member
--   merge the PR
--   trigger the [release pipeline](https://github.com/webdriverio/visual-testing/actions/workflows/release.yml) again on the same branch
--   a new version should be released 🎉
+-   a merged PR with a changeset opens the version PR "chore: release", or updates it
+-   have the version PR reviewed and approved by another WebdriverIO member, then merge it
+-   the merge starts the release pipeline: a member of `project-publishers` approves the `release` environment
+-   the packages are published to npm, with tags and GitHub releases 🎉
 
-Use the `production` release type.
+On `v10` and `v9`, trigger the release pipeline of that branch by hand, merge its "Version Packages" PR, then trigger it again on the same branch. Use the `production` release type.
