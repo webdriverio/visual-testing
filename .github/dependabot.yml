@@ -2,8 +2,12 @@ version: 2
 updates:
 - package-ecosystem: npm
   directory: "/"
+  # One weekday per WebdriverIO repository, so their Dependabot jobs and PR checks do not share the runners:
+  # webdriverio Monday, expect-webdriverio Tuesday, visual-testing Wednesday, driver Thursday, cddl Friday.
+  # Times are UTC; the entries of one repository start 2 hours apart.
   schedule:
     interval: weekly
+    day: wednesday
     time: "11:00"
   open-pull-requests-limit: 10
   # no cooldown: the Dependabot default (3 days) is longer than pnpm's `minimumReleaseAge` (1 day)
@@ -45,7 +49,8 @@ updates:
   directory: "/"
   schedule:
     interval: weekly
-    time: "11:00"
+    day: wednesday
+    time: "15:00"
   open-pull-requests-limit: 10
   groups:
     patch-deps-updates:
