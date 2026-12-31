@@ -1,139 +1,201 @@
 name: Release
 
+# Runs on every push to main, with the Changesets sub-actions (https://changesets.dev/guide/automating):
+# - changesets on main: open or refresh the version PR "chore: release" (branch changeset-release/main).
+# - its merge has no changesets and versions that are not on npm: pack them, then publish after a `release` approval.
+# - else (for example a Dependabot merge): do nothing.
+# No step pushes to main and no bot token is used. Keep the file name: the npm trusted publishers of the packages
+# are bound to release.yml. Prereleases use Changesets pre mode (see the visual-testing-release skill).
 on:
-  workflow_dispatch:
-    inputs:
-      release_type:
-        description: "Select the release type"
-        required: true
-        default: "production"
-        type: choice
-        options:
-          - production
-          - alpha
-      package_dir:
-        description: "Select the package directory (only for alpha releases)"
-        required: false
-        default: "packages/visual-service"
-        type: choice
-        options:
-          - packages/ocr-service
-          - packages/visual-reporter
-          - packages/visual-service
-          - packages/webdriver-image-comparison
+  push:
+    branches:
+      - main
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
+permissions: {}
 
-env:
-  NPM_CONFIG_PROVENANCE: true
+# bash adds pipefail, so a failed command before a pipe fails the step.
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  release:
-    name: ${{ github.event.inputs.release_type == 'alpha' && 'Alpha Release' || 'Production Release' }}
+  select-mode:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      packages: write
-      id-token: write
-      pull-requests: write
-
+      contents: read
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+      publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
     steps:
       - name: ⬇️ Checkout Repository
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-
-      - name: 🔧 Setup Git
-        run: |
-          git config --global user.email "bot@webdriver.io"
-          git config --global user.name "WebdriverIO Release Bot"
-
+          persist-credentials: false
       - name: 🔧 Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: 🔧 Setup Node.js
-        uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: ".nvmrc"
           check-latest: true
-          cache: pnpm
-          registry-url: "https://registry.npmjs.org"
-
+          package-manager-cache: false # no cache in release jobs: a poisoned cache could change what is published
       - name: 🧩 Install Dependencies
         run: pnpm install --frozen-lockfile
+      - name: 🔀 Select the Changesets mode
+        id: select-mode
+        # "version" with changesets, "publish" when a version is not on npm, else "none"
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
 
-      # ========================================
-      # Alpha Release Steps
-      # ========================================
-      - name: 🚫 Block Alpha in Changesets Pre Mode
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          if [[ -f .changeset/pre.json ]]; then
-            echo "Changesets pre mode is active: use the production release type, it publishes prerelease versions."
-            exit 1
-          fi
-
-      - name: 🔄 Validate Package Directory
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          if [[ ! "${{ github.event.inputs.package_dir }}" =~ ^packages/[a-zA-Z0-9_-]+$ ]]; then
-            echo "Invalid package directory: ${{ github.event.inputs.package_dir }}"
-            exit 1
-          fi
-          if [[ ! -d "${{ github.event.inputs.package_dir }}" ]]; then
-            echo "Package directory does not exist: ${{ github.event.inputs.package_dir }}"
-            exit 1
-          fi
-
-      - name: 🏗️ Build the Package (Alpha)
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          cd ${{ github.event.inputs.package_dir }}
-          pnpm build
-
-      - name: 🔢 Bump Version for Alpha Release
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          cd ${{ github.event.inputs.package_dir }}
-          npm version prerelease --preid=alpha
-
-      - name: 📦 Commit and Push Version Changes (Alpha)
-        if: github.event.inputs.release_type == 'alpha'
-        working-directory: ${{ github.event.inputs.package_dir }}
-        run: |
-          git add package.json
-          git commit -m "chore: bump version for alpha release [skip ci]"
-          git push origin HEAD
-
-      - name: 🚀 Publish to npm with Alpha Tag
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          cd ${{ github.event.inputs.package_dir }}
-          npm publish --tag alpha
-
-      - name: 📦 Push Tags to GitHub (Alpha)
-        if: github.event.inputs.release_type == 'alpha'
-        run: |
-          cd ${{ github.event.inputs.package_dir }}
-          git push --follow-tags
-
-      # ========================================
-      # Production Release Steps
-      # ========================================
-      - name: 🏗️ Build (Production)
-        if: github.event.inputs.release_type == 'production'
-        id: build-the-mono-repo
-        run: |
-          pnpm build
-
-      - name: 📣 Create Release Pull Request or Publish to npm
-        if: github.event.inputs.release_type == 'production'
-        id: changesets
-        # changesets/action v2 is for Changesets CLI v3. The git identity set above is kept, and the release commit and
-        # tags are pushed with the GitHub API. The `github-token` input defaults to `github.token`; v2 refuses a
-        # different GITHUB_TOKEN environment variable, so do not set one in this workflow.
-        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    # One version run at a time; a newer push waits and versions again from the newer main.
+    concurrency:
+      group: release-version
+      cancel-in-progress: false
+    permissions:
+      contents: write # commit the version changes to changeset-release/main (through the GitHub API)
+      pull-requests: write # open or update the version PR
+      actions: write # start the checks: a PR opened or updated with GITHUB_TOKEN starts no workflow
+    steps:
+      - name: ⬇️ Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # This expects you to have a script called release which does a build for your packages and calls changeset publish
-          publish-script: pnpm release
-          commit-message: "chore: release [skip ci]"
+          persist-credentials: false
+      - name: 🔧 Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: 🔧 Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          check-latest: true
+          package-manager-cache: false
+      - name: 🧩 Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: 📣 Open or update the version PR
+        id: version
+        uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          # No [skip ci]: the squash merge of the version PR must start this workflow to publish.
+          commit-message: "chore: release"
+          pr-title: "chore: release"
+      - name: 🧪 Start the checks of the version PR
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: changeset-release/${{ github.ref_name }}
+        # The same suites as a PR that changes packages/*/package.json, except the cloud jobs of e2e.yml.
+        run: |
+          for workflow in checks.yml android-emulator.yml ios-simulator.yml; do
+            gh workflow run "$workflow" --ref "$BRANCH"
+          done
+
+  pack:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - name: ⬇️ Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🔧 Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: 🔧 Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          check-latest: true
+          package-manager-cache: false
+      - name: 🧩 Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: 🏗️ Build
+        run: pnpm build
+      - name: 📦 Pack the packages to publish
+        id: pack
+        # pnpm pack: workspace:* becomes the released version
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
+
+  # Required reviewers: project-publishers.
+  approve:
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
+    steps:
+      - run: echo "Release approved"
+
+  publish:
+    needs: [pack, approve]
+    runs-on: ubuntu-latest
+    # The npm environment allows only main and has no reviewers. Once the npm trusted publishers also name it, a
+    # changed release.yml on another branch gets no npm token. The approval is on the approve job.
+    environment: npm
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the tags and the GitHub releases (through the GitHub API)
+      actions: read # read who approved the release environment
+      id-token: write # npm trusted publishing and provenance
+    steps:
+      - name: ✅ Check the approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Before the publish: if the release environment lost its reviewers, the approve job ran with no approval.
+        run: |
+          approvers=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals" \
+            --jq '[.[] | select(.state == "approved") | .user.login] | unique | map("@" + .) | join(", ")')
+          if [ -z "$approvers" ]; then
+            echo "::error::Nobody approved the release environment for this run. Check its required reviewers, then re-run all jobs."
+            exit 1
+          fi
+          echo "Approved by $approvers"
+      - name: ⬇️ Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🔧 Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: 🔧 Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".nvmrc"
+          check-latest: true
+          package-manager-cache: false
+      - name: 🧩 Install Dependencies
+        run: pnpm install --frozen-lockfile
+      - name: 🚀 Publish to npm
+        id: publish
+        # Publishes the packed tarballs with trusted publishing (OIDC), then creates the tags and the GitHub releases.
+        uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
+      - name: 🔏 Check the provenance
+        if: steps.publish.outputs.published == 'true'
+        env:
+          PACKAGES: ${{ steps.publish.outputs.published-packages }}
+        # pnpm publish has no --provenance flag, so check the result. npm can show a new version some minutes late.
+        run: |
+          missing=0
+          while read -r spec; do
+            for _ in $(seq 20); do
+              type=$(npm view "$spec" dist.attestations.provenance.predicateType 2>/dev/null || true)
+              [ -n "$type" ] && break
+              sleep 30
+            done
+            if [ -n "$type" ]; then
+              echo "$spec: $type"
+            else
+              echo "::error::$spec has no provenance on npm."
+              missing=1
+            fi
+          done < <(jq -r '.[] | "\(.name)@\(.version)"' <<< "$PACKAGES")
+          exit "$missing"

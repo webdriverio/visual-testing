@@ -50,13 +50,31 @@ it has the branch table (`main`, `v10`, `v9`) and the npm tags.
 
 ## Release
 
-1. Run the [release workflow](../../../.github/workflows/release.yml) by hand on
-   the branch to release (`main`, `v10` or `v9`). It opens a "Version
-   Packages" PR.
-2. Another WebdriverIO member reviews and approves it; merge it.
-3. Run the release workflow again on the same branch. It publishes to npm
-   with trusted publishing (OIDC), so no npm token is needed.
+The [release workflow](../../../.github/workflows/release.yml) runs on every
+push to `main`. Nobody starts it by hand.
 
+1. A merge with a changeset opens the version PR "chore: release" (branch
+   `changeset-release/main`), or updates it. The workflow starts `checks`,
+   `android emulator` and `ios simulator` on that branch, because a PR opened
+   with `GITHUB_TOKEN` starts no workflow. The cloud jobs of `e2e` do not run
+   on it.
+2. Another WebdriverIO member reviews and approves the version PR. Merge it
+   after its last update: a changeset merged later is not in it, and the
+   release waits for the next version PR.
+3. The merge starts the workflow again. It packs the new versions, then waits
+   for an approval of the `release` environment (`project-publishers`). After
+   the approval it publishes to npm with trusted publishing (OIDC), creates
+   the tags and the GitHub releases, and checks the provenance on npm.
+
+Other merges (for example Dependabot updates) find no changeset and no new
+version, so the workflow does nothing.
+
+The `release` environment (required reviewers `project-publishers`, branch
+`main`) and the `npm` environment (branch `main`, no reviewers) are repository
+settings. The publish job fails if nobody approved the `release` environment.
+
+`v10` and `v9` still use the manual release workflow of their own branch: run
+it by hand on that branch, merge its "Version Packages" PR, then run it again.
 Use the `production` release type.
 
 ## Backports
