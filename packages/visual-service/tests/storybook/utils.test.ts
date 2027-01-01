@@ -336,6 +336,19 @@ describe('Storybook utils', () => {
             expect(result).toMatchSnapshot()
         })
 
+        it.each([/.*button.*/gm, /example-button.*/y])('evaluates %s independently for each story', (skipStories) => {
+            const testArgs = commonSetup('mocha', skipStories)
+            skipStories.lastIndex = 5
+            for (const name of ['primary', 'secondary', 'small', 'large']) {
+                const id = `example-button--${name}`
+                const result = itFunction({ ...testArgs, storyData: { ...testArgs.storyData, id } })
+                expect(result).toContain(`it.skip(\`should take a viewport screenshot of ${id}\``)
+            }
+            const id = 'example-input--primary'
+            const result = itFunction({ ...testArgs, storyData: { ...testArgs.storyData, id } })
+            expect(result).toContain(`it(\`should take a viewport screenshot of ${id}\``)
+        })
+
         it('generates correct mocha test code with non skipped regex', () => {
             const testArgs = commonSetup('mocha', /foo.*/gm)
             // @ts-ignore

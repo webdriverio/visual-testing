@@ -176,6 +176,7 @@ export function itFunction({ additionalSearchParams, clip, clipSelector, compare
     if (Array.isArray(skipStories)) {
         itText = skipStories.includes(id) ? itText : DEFAULT_IT_TEXT
     } else if (skipStories instanceof RegExp) {
+        skipStories.lastIndex = 0
         itText = skipStories.test(id) ? itText : DEFAULT_IT_TEXT
     }
 
