@@ -123,7 +123,6 @@ devDependencies:
 -   husky 9.1.6
 -   jsdom 25.0.1
 -   pnpm-run-all2 6.2.3
--   release-it 17.6.0
 -   rimraf 6.0.1
 -   saucelabs 8.0.0
 -   ts-node 10.9.2
