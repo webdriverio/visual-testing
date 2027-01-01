@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { CONFIGURABLE } from '../mocks/mocks.js'
 import getScreenDimensions from './getScreenDimensions.js'
 
 describe('getScreenDimensions', () => {
+    beforeEach(() => {
+        // Do not depend on the default screen of jsdom: it is 0 x 0 in jsdom 30 and 1024 x 768 in jsdom 31
+        Object.defineProperty(window, 'screen', {
+            value: { width: 0, height: 0 },
+            configurable: true,
+            writable: true,
+        })
+    })
+
     it('should get the needed screen dimensions for a real device', () => {
         Object.defineProperty(window, 'matchMedia', {
             value: vi.fn().mockImplementation(() => ({

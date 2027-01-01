@@ -274,12 +274,10 @@ export async function generateAndSaveDiff(
 
         const rawDiff = data.getRawPixels()
 
-        if (ignoredBoxes.length > 0) {
-            for (const box of ignoredBoxes) {
-                const overlay = createCanvas(box.right - box.left, box.bottom - box.top, 57, 170, 86, 255)
-                setOpacity(overlay, 0.5)
-                compositeImage(rawDiff, overlay, box.left, box.top)
-            }
+        for (const box of ignoredBoxes) {
+            const overlay = createCanvas(box.right - box.left, box.bottom - box.top, 57, 170, 86, 255)
+            setOpacity(overlay, 0.5)
+            compositeImage(rawDiff, overlay, box.left, box.top)
         }
 
         await savePngBuffer(encodeImage(rawDiff), diffFilePath)
