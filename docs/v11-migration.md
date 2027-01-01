@@ -112,6 +112,8 @@ No change is needed for the code of a service or a command.
 
 You do not need to change anything for these, but you can notice them:
 
+- **Storybook `skipStories`:** regular expressions with global or sticky flags now skip every matching story,
+  including consecutive matches.
 - **Background tabs (WebDriver BiDi, Chromium):** before a check or save command, a page in a background tab
   is brought to the front, as ChromeDriver does for WebDriver Classic screenshots. Before, such a check could
   save a new baseline with another file name, or hang until `bidiResponseTimeout`. In these sessions each check
