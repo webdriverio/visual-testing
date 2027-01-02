@@ -146,7 +146,7 @@ It will use Chrome in headless mode as the default browser.
 > [!NOTE]
 >
 > -   Most of the Visual Testing options will also work for the Storybook Runner, see the [WebdriverIO](https://webdriver.io/docs/visual-testing) documentation.
-> -   The Storybook Runner will overwrite all your capabilities and can only run on the browsers that it supports, see [`--browsers`](#browsers).
+> -   The Storybook Runner will overwrite all your capabilities and can only run on the browsers that it supports, see [`--browsers`](#--browsers).
 > -   The Storybook Runner does not support an existing config that uses Multiremote capabilities and will throw an error.
 > -   The Storybook Runner only supports Desktop Web, not Mobile Web.
 
@@ -228,7 +228,7 @@ When disabled it will create a viewport screenshot. When enabled it will create 
 
 -   **Type:** `string`
 -   **Mandatory:** No
--   **Default:** `#storybook-root > :first-child` for Storybook V7 and `#root > :first-child:not(script):not(style)` for Storybook V6, see also [`--version`](#version)
+-   **Default:** `#storybook-root > :first-child` for Storybook V7 and `#root > :first-child:not(script):not(style)` for Storybook V6, see also [`--version`](#--version)
 -   **Example:** `npx wdio tests/configs/wdio.local.desktop.storybook.conf.ts --storybook --clipSelector="#some-id"`
 
 This is the selector that will be used:
